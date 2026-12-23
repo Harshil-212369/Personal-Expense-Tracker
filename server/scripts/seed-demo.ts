@@ -21,7 +21,7 @@ for (const suffix of ['', '-wal', '-shm']) rmSync(`${target}${suffix}`, { force:
 
 const db = openDatabase(target);
 const deps = { db, ai: null, redactTerms: [] };
-const statements = generateStatements({ months: 6, receiptsForLast: 3 });
+const statements = generateStatements({ months: 6, receiptsForLast: 6, story: true });
 
 let transactions = 0;
 let receipts = 0;

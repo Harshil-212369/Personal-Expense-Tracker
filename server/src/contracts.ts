@@ -109,6 +109,146 @@ export interface Rule {
   priority: number;
 }
 
+// --- Subscriptions -----------------------------------------------------------
+
+export const CADENCES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as const;
+export type Cadence = (typeof CADENCES)[number];
+
+export interface Subscription {
+  /** Stable key, also the subject of a review decision. */
+  key: string;
+  merchant: string;
+  categoryName: string;
+  /** A phone plan or utility is a bill; everything else that recurs is a subscription. */
+  kind: 'subscription' | 'bill';
+  /** Null when only one charge has been seen, so no interval is known. */
+  cadence: Cadence | null;
+  /** What the next charge is expected to cost. */
+  currentCents: number;
+  /** Cost spread over a month, whatever the billing cadence. */
+  monthlyCents: number;
+  annualCents: number;
+  occurrences: number;
+  totalPaidCents: number;
+  firstDate: string;
+  lastDate: string;
+  nextExpected: string | null;
+  /** Ended when the next charge is well overdue on the data that has been imported. */
+  status: 'active' | 'ended';
+  /** counted: in the totals. review: waiting for your answer. dismissed: you said no. */
+  state: 'counted' | 'review' | 'dismissed';
+  decidedByYou: boolean;
+  /** Why the app believes, or doubts, that this is a subscription. */
+  evidence: string[];
+  priceChange: { fromCents: number; toCents: number; on: string } | null;
+}
+
+export interface SubscriptionMonth {
+  /** First day of the month. */
+  month: string;
+  subscriptionCents: number;
+  otherCents: number;
+  /** True when the imported data does not cover the whole month. */
+  partial: boolean;
+}
+
+export interface SubscriptionReport {
+  /** How far the imported files reach; "active" and "ended" are judged from here, not from today. */
+  asOf: string | null;
+  monthlyCents: number;
+  annualCents: number;
+  /** Monthly cost of possible subscriptions still waiting for your answer. Not in monthlyCents. */
+  reviewMonthlyCents: number;
+  /** Subscriptions as a share of spending over the months shown. */
+  shareOfSpend: number;
+  subscriptions: Subscription[];
+  months: SubscriptionMonth[];
+}
+
+// --- Student discount ---------------------------------------------------------
+
+export interface DiscountMonth {
+  month: string;
+  studentCents: number;
+  reviewCents: number;
+  otherCents: number;
+}
+
+export interface DiscountTrip {
+  receiptId: number;
+  purchasedOn: string;
+  totalCents: number;
+  studentCents: number;
+  reviewCents: number;
+  otherCents: number;
+}
+
+export interface StudentDiscountReport {
+  range: DateRange;
+  receiptCount: number;
+  /** Discounts the receipt names as a student discount, or that you confirmed. */
+  studentCents: number;
+  studentTrips: number;
+  /** 10% discounts whose wording does not say what they are. Not in studentCents. */
+  reviewCents: number;
+  reviewTrips: number;
+  /** Flyer savings, loyalty offers and everything else. */
+  otherCents: number;
+  /** Trips where no 10% discount of any kind was printed. */
+  tripsWithout: number;
+  /** An estimate: 10% of what those trips cost before discounts. */
+  missedEstimateCents: number;
+  /** Metro card purchases with no receipt imported: their discounts are unknown. */
+  withoutReceipt: { count: number; cents: number };
+  /** Receipts imported by an older version that did not record discount lines. */
+  needsReimport: number;
+  months: DiscountMonth[];
+  trips: DiscountTrip[];
+}
+
+// --- Review -------------------------------------------------------------------
+
+export const REVIEW_KINDS = ['student-discount', 'subscription', 'duplicate-charge', 'totals-mismatch', 'uncategorized'] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+
+export const ReviewDecisionSchema = z.strictObject({
+  kind: z.enum(REVIEW_KINDS),
+  subject: z.string().min(1).max(300),
+  verdict: z.enum(['yes', 'no']),
+});
+
+export interface ReviewItem {
+  kind: ReviewKind;
+  subject: string;
+  /** Phrased as a question that yes/no answers. */
+  question: string;
+  detail: string;
+  evidence: string[];
+  amountCents: number;
+  date: string;
+  yesLabel: string;
+  /** Null when the only answer is to acknowledge it. */
+  noLabel: string | null;
+  /** When one answer covers several receipts, each of them, so any can be answered on its own. */
+  parts: Array<{ subject: string; label: string; amountCents: number; date: string }>;
+  /** Search text that finds the transactions concerned. */
+  search: string | null;
+}
+
+export interface ReviewDecision {
+  id: number;
+  kind: ReviewKind;
+  subject: string;
+  verdict: 'yes' | 'no';
+  label: string;
+  decidedAt: string;
+}
+
+export interface ReviewQueue {
+  items: ReviewItem[];
+  decisions: ReviewDecision[];
+}
+
 // --- Imports ------------------------------------------------------------------
 
 export const ImportOptionsSchema = z.strictObject({

@@ -294,7 +294,7 @@ export function Dashboard() {
                   : 'Subscriptions and bills, detected from a steady monthly charge'}
               </p>
             </div>
-            <Icon name="repeat" />
+            <Link to="/subscriptions" className="btn small"><Icon name="repeat" size={15} />All subscriptions</Link>
           </div>
           {recurring.data?.length ? (
             <div className="list">

@@ -5,6 +5,7 @@ services:
     build: .
     environment:
       API_TOKEN: ${API_TOKEN:?Set API_TOKEN to a random string of at least 24 characters}
+      AI_ENABLED: ${AI_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - '127.0.0.1:4000:4000' # published on loopback only

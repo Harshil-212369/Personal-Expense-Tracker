@@ -66,6 +66,7 @@ export function Transactions() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['transactions'] });
     void queryClient.invalidateQueries({ queryKey: ['analytics'] });
+    void queryClient.invalidateQueries({ queryKey: ['review'] });
     void queryClient.invalidateQueries({ queryKey: ['summary'] });
     void queryClient.invalidateQueries({ queryKey: ['categories'] });
   };

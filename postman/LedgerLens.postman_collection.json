@@ -1391,6 +1391,144 @@
           }
         },
         {
+          "name": "Subscriptions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('totals equal the sum of what is counted', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  const counted = body.subscriptions.filter((s) => s.state === 'counted' && s.status === 'active');",
+                  "  pm.expect(body.monthlyCents).to.eql(counted.reduce((sum, s) => sum + s.monthlyCents, 0));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analytics/subscriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analytics",
+                "subscriptions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Student discount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('an unnamed 10% is held for review, not counted', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.receiptCount).to.eql(1);",
+                  "  pm.expect(body.studentCents).to.eql(0);",
+                  "  pm.expect(body.reviewCents).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/analytics/student-discount",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "analytics",
+                "student-discount"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Review queue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('asks about the unnamed discount', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().items.map((i) => i.kind)).to.include('student-discount');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "review"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject an answer to an unknown question",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/review/decisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "review",
+                "decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\": \"subscription\", \"subject\": \"does-not-exist\", \"verdict\": \"yes\"}"
+            }
+          }
+        },
+        {
           "name": "Insights (computed locally)",
           "event": [
             {
@@ -1402,7 +1540,7 @@
                   "  const body = pm.response.json();",
                   "  pm.expect(body.source).to.eql('rules');",
                   "  pm.expect(body.model).to.be.null;",
-                  "  pm.expect(body.insights.length).to.be.at.most(6);",
+                  "  pm.expect(body.insights.length).to.be.at.most(8);",
                   "});"
                 ]
               }
@@ -1666,7 +1804,7 @@
                 "categorize"
               ]
             },
-            "description": "With ANTHROPIC_API_KEY unset the AI routes answer 503 and nothing leaves the machine."
+            "description": "Unless AI_ENABLED=true and ANTHROPIC_API_KEY are both set, the AI routes answer 503 and nothing leaves the machine."
           }
         }
       ]

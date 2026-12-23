@@ -44,7 +44,13 @@ export default defineConfig({
   },
   projects: BROWSERS.map(({ name, device, port }) => ({
     name,
-    use: { ...device, viewport: { width: 1440, height: 900 }, baseURL: `http://localhost:${port}` },
+    use: {
+      ...device,
+      viewport: { width: 1440, height: 900 },
+      baseURL: `http://localhost:${port}`,
+      // Use an installed Chromium instead of the one Playwright downloads.
+      ...(name === 'chromium' && process.env.CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}),
+    },
   })),
   webServer: BROWSERS.map(({ name, port }) => ({
     // The real server, serving the production build of the UI.

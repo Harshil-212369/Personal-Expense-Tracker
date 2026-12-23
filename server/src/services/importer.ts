@@ -126,7 +126,7 @@ function statementFromAi(ai: AiStatement): ParsedStatement {
 
 async function readWithAi(deps: ImportDeps, text: string): Promise<ParsedStatement> {
   if (!deps.ai) {
-    throw serviceUnavailable('AI reading is not configured. Set ANTHROPIC_API_KEY to enable it.');
+    throw serviceUnavailable('AI reading is not configured. Set AI_ENABLED=true and ANTHROPIC_API_KEY to enable it.');
   }
   const minimized = minimizeForModel(text, deps.redactTerms);
   if (!minimized.text.trim()) throw new ParseError('No transaction-like lines were found to send to the AI reader.');
@@ -166,6 +166,31 @@ function ensureAccount(db: Db, statement: ParsedStatement): number {
   return Number(result.lastInsertRowid);
 }
 
+function insertDiscounts(db: Db, receiptId: number, receipt: ParsedReceipt): number {
+  const insert = db.prepare(
+    `INSERT INTO receipt_discounts (receipt_id, position, heading, label, wording, rate_percent, base_cents, amount_cents)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  receipt.discounts.forEach((d, position) => {
+    insert.run(receiptId, position, d.heading ?? null, d.label, d.wording, d.ratePercent ?? null, d.baseCents ?? null, d.amountCents);
+  });
+  return receipt.discounts.length;
+}
+
+/**
+ * Receipts imported by version 1.0 kept the discount total but not its lines.
+ * Importing the same email again fills them in and changes nothing else.
+ */
+function backfillDiscounts(db: Db, receipt: ParsedReceipt): number {
+  const row = db
+    .prepare(
+      `SELECT r.id FROM receipts r WHERE r.fingerprint = ?
+       AND NOT EXISTS (SELECT 1 FROM receipt_discounts d WHERE d.receipt_id = r.id)`,
+    )
+    .get(receiptFingerprint(receipt));
+  return row ? transaction(db, () => insertDiscounts(db, Number(row['id']), receipt)) : 0;
+}
+
 export async function importFile(deps: ImportDeps, request: ImportRequest): Promise<ImportResult> {
   const { db } = deps;
   const filename = safeFilename(request.filename);
@@ -174,10 +199,13 @@ export async function importFile(deps: ImportDeps, request: ImportRequest): Prom
   const prior = db.prepare('SELECT id FROM imports WHERE sha256 = ?').get(sha256);
   if (prior) {
     const record = getImport(db, Number(prior['id']));
+    const isReceipt = record.kind.includes('receipt');
+    const doc = isReceipt && !request.dryRun ? await parseDocument(request.bytes) : null;
+    const backfilled = doc?.docType === 'receipt' ? backfillDiscounts(db, doc) : 0;
     return {
       status: 'duplicate',
       importId: record.id,
-      docType: record.kind.includes('receipt') ? 'receipt' : 'statement',
+      docType: isReceipt ? 'receipt' : 'statement',
       kind: record.kind,
       parser: record.parser,
       filename: record.filename,
@@ -188,7 +216,11 @@ export async function importFile(deps: ImportDeps, request: ImportRequest): Prom
       rowsDuplicate: record.rowsParsed,
       reconciled: record.reconciled,
       checks: record.checks,
-      warnings: ['This exact file was already imported; nothing was changed.'],
+      warnings: [
+        backfilled
+          ? `This receipt was already imported; its ${backfilled} discount line${backfilled === 1 ? '' : 's'} had not been recorded and now ${backfilled === 1 ? 'is' : 'are'}.`
+          : 'This exact file was already imported; nothing was changed.',
+      ],
       receiptsLinked: 0,
       preview: [],
     };
@@ -319,6 +351,8 @@ function importReceipt(
           shared.reconciled ? 1 : 0, JSON.stringify(receipt.checks), JSON.stringify(receipt.warnings),
         ).lastInsertRowid,
     );
+    // The same receipt saved as a different file: only fill in what an older version did not record.
+    if (duplicate) backfillDiscounts(db, receipt);
     if (!duplicate) {
       const receiptId = Number(
         db
@@ -344,6 +378,7 @@ function importReceipt(
           item.unitPriceCents ?? null, item.totalCents, item.savingCents, item.taxable ? 1 : 0,
         );
       });
+      insertDiscounts(db, receiptId, receipt);
     }
     const receiptsLinked = linkReceipts(db);
     return { ...summary, status: 'imported' as const, importId, rowsInserted, receiptsLinked };

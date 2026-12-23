@@ -139,6 +139,15 @@ describe('config', () => {
     assert.equal(config.anthropicApiKey, undefined);
   });
 
+  it('needs AI_ENABLED as well as a key before any AI feature exists', () => {
+    // A key left in the shell by another tool must not switch anything on.
+    assert.equal(loadConfig({ ...base, ANTHROPIC_API_KEY: 'k' }).anthropicApiKey, undefined);
+    assert.equal(loadConfig({ ...base, ANTHROPIC_API_KEY: 'k', AI_ENABLED: 'false' }).anthropicApiKey, undefined);
+    assert.equal(loadConfig({ ...base, ANTHROPIC_API_KEY: 'k', AI_ENABLED: '' }).anthropicApiKey, undefined);
+    assert.equal(loadConfig({ ...base, ANTHROPIC_API_KEY: 'k', AI_ENABLED: 'true' }).anthropicApiKey, 'k');
+    assert.throws(() => loadConfig({ ...base, AI_ENABLED: 'yes please' }), /AI_ENABLED/);
+  });
+
   it('refuses to listen beyond loopback without a token', () => {
     assert.throws(() => loadConfig({ ...base, HOST: '0.0.0.0' }), /without API_TOKEN/);
     assert.doesNotThrow(() => loadConfig({ ...base, HOST: '0.0.0.0', API_TOKEN: 'x'.repeat(32) }));

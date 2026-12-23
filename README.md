@@ -13,9 +13,18 @@ Every screenshot here shows invented data from a seeded generator. No real state
 - **Reads statements and proves the result.** Drop in a CIBC credit card statement (PDF), a bank CSV export, or a Metro receipt email (`.eml`). The parser recomputes every total the document prints (purchases, credits, payments, transaction count) and marks the import *Verified* only if each one matches to the cent.
 - **Counts each dollar once.** A file imported twice is a no-op. The same transactions arriving as PDF and as CSV are recognized as duplicates. Two identical transit fares on one day are both kept.
 - **Itemizes groceries.** A receipt email is parsed into line items with weights and unit prices, then linked to the statement line it explains.
+- **Subscriptions.** Finds the companies that bill you on a rhythm, what each costs per month and per year, price rises, and the ones that stopped. Worked out by rules on your computer, not by a model.
+- **Student discount.** Adds up what the student discount saved at Metro, read from the discount lines on your receipts, apart from flyer and loyalty savings.
+- **A review page for anything uncertain.** A possible subscription or an unlabelled 10% discount stays out of its total until you answer. Answers are remembered and can be undone.
 - **Analytics.** Spending pace against the previous statement, category and merchant breakdowns, a calendar heatmap, recurring-charge detection, and outlier detection that compares a purchase with your own history.
 - **Categorization that learns.** Correct one transaction and it offers to become a rule for every past and future transaction from that merchant.
-- **Optional AI, off by default.** With an Anthropic API key, Claude can read statement layouts the built-in parsers don't know, categorize unfamiliar merchants, and narrate insights. Without a key, nothing leaves the machine.
+- **Optional AI, off by default.** With `AI_ENABLED=true` and an Anthropic API key, Claude can read statement layouts the built-in parsers don't know, categorize unfamiliar merchants, and narrate insights. Without both settings, your data goes to no AI service. The insights, subscriptions and discounts do not need it.
+
+| Subscriptions | Student discount |
+|---|---|
+| ![Subscriptions](docs/screenshots/subscriptions.png) | ![Student discount](docs/screenshots/student-discount.png) |
+
+In the charts, red means *more than before* or *needs your attention*, and blue means everything else.
 
 | Import preview with reconciliation | Receipt behind a statement line |
 |---|---|
@@ -43,6 +52,37 @@ npm start
 
 Then use the **Import** page, or drop files into `data/inbox/` and run `npm run ingest`. Your database lives in `data/`, which is git-ignored.
 
+### On Ubuntu
+
+The Node.js package in Ubuntu's own repositories is too old, so install it with [nvm](https://github.com/nvm-sh/nvm), then run the setup script. It installs the packages, builds the UI, and creates `.env` and `data/` readable only by you. It is safe to run again.
+
+```bash
+nvm install 24
+npm run setup:ubuntu
+npm start                # then open http://localhost:4000
+```
+
+### Fetch Metro receipts
+
+Metro emails a receipt when you ask for one. Two ways to get them in:
+
+- **By hand:** save the email as `.eml` (in Gmail: ⋮ → *Download message*) and drop it on the Import page.
+- **From your mailbox:** the server connects from your computer straight to your mail provider over TLS, looks only for mail from Metro's senders, and opens the mailbox read-only.
+
+For Gmail, turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and put both lines in `.env`:
+
+```bash
+IMAP_USER=you@example.com
+IMAP_PASSWORD=your-app-password
+```
+
+```bash
+npm run fetch:receipts -- --dry-run     # shows what it would import
+npm run fetch:receipts                  # the last year; add --days 30 for less
+```
+
+An app password gives access to the whole mailbox, so keep it only in `.env` and revoke it in your Google account if you stop using this. Running the command again skips receipts already on file.
+
 For development, `npm run dev` runs the API on port 4000 and the Vite dev server on port 5173 with hot reload.
 
 ## Stack
@@ -52,7 +92,7 @@ For development, `npm run dev` runs the API on port 4000 and the Vite dev server
 | Front end | React 19, TypeScript, Vite, React Router, TanStack Query, hand-built SVG charts on d3-scale |
 | API | Node.js, Express 5, Zod validation, RFC 9457 problem-details errors |
 | Storage | SQLite (`node:sqlite`), SQL migrations, integer cents, `STRICT` tables with `CHECK` constraints |
-| Parsing | pdf.js text layer with coordinates, postal-mime, csv-parse |
+| Parsing | pdf.js text layer with coordinates, postal-mime, csv-parse, ImapFlow for the optional mailbox fetch |
 | AI (optional) | Anthropic SDK with schema-constrained output |
 | Tests | Node test runner + Supertest, Vitest + Testing Library, Postman CLI, Playwright (Chromium, Firefox, WebKit) + axe-core |
 | Delivery | GitHub Actions, Docker, Dependabot, gitleaks, an `npm audit` gate with dated exceptions |
@@ -116,8 +156,13 @@ All routes are under `/api`. Errors are `application/problem+json`. Money is int
 | GET, POST | `/imports` | History; upload a file (`?dryRun=true` previews, `?parser=ai` uses Claude) |
 | GET, DELETE | `/imports/:id` | Read; roll back everything the import added |
 | GET | `/receipts`, `/receipts/:id` | Receipts and their line items |
+| GET | `/analytics/subscriptions` | Recurring charges, monthly cost, price changes, spending split by month |
+| GET | `/analytics/student-discount` | Student, unconfirmed and other savings, by month and by trip |
+| GET | `/review` | Open questions and your past answers |
+| POST | `/review/decisions` | Answer a question |
+| DELETE | `/review/decisions/:id` | Forget an answer |
 | GET | `/analytics/summary`, `/categories`, `/timeseries`, `/merchants`, `/calendar`, `/recurring`, `/anomalies`, `/habits`, `/groceries`, `/insights` | Analytics, by `from`/`to` or by `importId` (one statement) |
-| POST | `/ai/insights`, `/ai/categorize` | Opt-in; 503 without a key |
+| POST | `/ai/insights`, `/ai/categorize` | Opt-in; 503 unless AI is enabled |
 
 The Postman collection in [`postman/`](postman) documents and tests every route.
 
@@ -131,11 +176,11 @@ npm run test:e2e    # Playwright journey in Chromium, Firefox and WebKit against
 
 | Suite | What it covers |
 |---|---|
-| Server (142 tests, 90% line-coverage gate) | Parsers against synthetic statements, import idempotency and rollback, receipt linking, every route, security guards, analytics arithmetic, the AI path against a local fake of the API |
-| Web (28 tests) | Formatting, period logic, components, and page flows against a mocked API |
+| Server (179 tests, 90% line-coverage gate) | Parsers against synthetic statements, import idempotency and rollback, receipt linking, every route, security guards, analytics arithmetic, subscription and discount detection, the mailbox fetch against a fake mail server on this computer, the AI path against a local fake of the API |
+| Web (35 tests) | Formatting, period logic, components, and page flows against a mocked API |
 | Privacy guard (20 tests) | File rules, secret patterns, card and SIN detection, the denylist |
-| API contract (45 requests) | Status codes, response shapes, and cross-endpoint invariants such as "categories sum to the headline total" |
-| End to end (20 tests × 3 browsers) | The same journey in Chromium, Firefox and WebKit, each against its own server and empty database: first run, import, dashboard, corrections, receipts, undo; axe accessibility checks in both themes; phone layout |
+| API contract (49 requests) | Status codes, response shapes, and cross-endpoint invariants such as "categories sum to the headline total" |
+| End to end (24 tests × 3 browsers) | The same journey in Chromium, Firefox and WebKit, each against its own server and empty database: first run, import, dashboard, corrections, receipts, subscriptions, review answers, undo; axe accessibility checks in both themes; phone layout |
 
 ## Project layout
 
@@ -155,12 +200,12 @@ docs/     architecture and security notes, screenshots
 | CIBC credit card eStatement (PDF) | Built in | Six printed figures, including the transaction count |
 | CIBC transaction export (CSV) | Built in | Nothing: CSV exports print no totals |
 | Any CSV with date, description and amount columns | Built in | Nothing |
-| Metro digital receipt (`.eml`) | Built in | Items + discounts = subtotal; subtotal + tax = total; item count |
+| Metro digital receipt (`.eml`) | Built in | Items + discounts = subtotal; subtotal + tax = total; item count. Built on synthetic receipts: check the first real ones against the paper |
 | Other statement layouts | Claude, opt-in | Whatever totals the document prints |
 
 ## Roadmap
 
-- Gmail API ingestion so receipt emails arrive without saving a file
+- A timer that fetches new receipts on its own
 - More statement layouts (chequing accounts, other banks)
 - Budgets per category with pace alerts
 - An MCP server exposing the analytics to AI assistants

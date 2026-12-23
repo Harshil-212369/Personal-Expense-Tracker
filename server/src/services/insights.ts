@@ -2,11 +2,41 @@ import type { AiGateway } from '../ai/gateway.ts';
 import type { Insight, InsightsResponse, Scope } from '../contracts.ts';
 import type { Db } from '../db/database.ts';
 import { formatCents } from '../lib/money.ts';
+import { addMonths } from '../lib/dates.ts';
 import * as analytics from './analytics.ts';
+import { SPEND } from './spend.ts';
+import { studentDiscountReport } from './studentDiscount.ts';
+import { listSubscriptions } from './subscriptions.ts';
 
 const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
-const MAX_INSIGHTS = 6;
+const MAX_INSIGHTS = 8;
 const percent = (ratio: number) => `${Math.round(Math.abs(ratio) * 100)}%`;
+
+/**
+ * A category that has climbed in each of the last three complete months. One
+ * expensive month is noise; three rises in a row are a habit forming.
+ */
+export function creepingCategory(db: Db, until: string): { name: string; cents: [number, number, number] } | null {
+  const thisMonth = `${until.slice(0, 7)}-01`;
+  const months = [-3, -2, -1].map((n) => addMonths(thisMonth, n).slice(0, 7));
+  const first = db.prepare(`SELECT MIN(t.txn_date) AS first ${SPEND}`).get()?.['first'];
+  // The earliest month has to be on file in full, or its low total is only missing data.
+  if (typeof first !== 'string' || first > `${months[0]}-03`) return null;
+  const rows = db
+    .prepare(
+      `SELECT c.name, substr(t.txn_date, 1, 7) AS month, SUM(t.amount_cents) AS cents
+       ${SPEND} AND substr(t.txn_date, 1, 7) IN (?, ?, ?) GROUP BY c.id, month`,
+    )
+    .all(...months);
+  let best: { name: string; cents: [number, number, number] } | null = null;
+  for (const name of new Set(rows.map((r) => String(r['name'])))) {
+    const cents = months.map((m) => Number(rows.find((r) => r['name'] === name && r['month'] === m)?.['cents'] ?? 0)) as [number, number, number];
+    const [a, b, c] = cents;
+    const steady = a > 0 && b > a && c > b && c - a >= 2000 && c >= a * 1.2;
+    if (steady && (!best || c - a > best.cents[2] - best.cents[0])) best = { name, cents };
+  }
+  return best;
+}
 
 /**
  * Deterministic insights: plain statements derived from the analytics, with
@@ -72,6 +102,45 @@ export function ruleBasedInsights(db: Db, range: Scope): Insight[] {
     });
   }
 
+  const raised = listSubscriptions(db)
+    .filter((s) => s.state === 'counted' && s.status === 'active' && s.priceChange && s.priceChange.toCents > s.priceChange.fromCents)
+    .sort((a, b) => b.priceChange!.on.localeCompare(a.priceChange!.on))[0];
+  if (raised?.priceChange) {
+    const { fromCents, toCents, on } = raised.priceChange;
+    insights.push({
+      id: 'price-increase',
+      tone: 'up',
+      title: `${raised.merchant} raised its price by ${formatCents(toCents - fromCents)}`,
+      detail: `From ${formatCents(fromCents)} to ${formatCents(toCents)} since ${on}.`,
+    });
+  }
+
+  const creeping = creepingCategory(db, range.to);
+  if (creeping) {
+    insights.push({
+      id: 'category-creep',
+      tone: 'up',
+      title: `${creeping.name} has risen three months in a row`,
+      detail: `${creeping.cents.map(formatCents).join(', then ')} in the last three full months.`,
+    });
+  }
+
+  const student = studentDiscountReport(db, { from: range.from, to: range.to });
+  if (student.studentCents > 0 || student.reviewCents > 0) {
+    insights.push({
+      id: 'student-discount',
+      tone: 'down',
+      title: student.studentCents > 0
+        ? `Your student discount saved ${formatCents(student.studentCents)}`
+        : `${formatCents(student.reviewCents)} may be student discount`,
+      detail: [
+        student.studentCents > 0 ? `On ${student.studentTrips} Metro trip${student.studentTrips === 1 ? '' : 's'} with a receipt.` : '',
+        student.reviewCents > 0 && student.studentCents > 0 ? `Another ${formatCents(student.reviewCents)} is waiting for you on the Review page.` : '',
+        student.reviewCents > 0 && student.studentCents === 0 ? 'The receipts print 10% off without saying why. Answer on the Review page.' : '',
+      ].filter(Boolean).join(' '),
+    });
+  }
+
   if (anomalies[0]) {
     insights.push({ id: 'anomaly', tone: 'alert', title: 'One purchase stands out', detail: anomalies[0].detail });
   }
@@ -113,7 +182,7 @@ export function ruleBasedInsights(db: Db, range: Scope): Insight[] {
     });
   }
 
-  // Ordered by how much a person would want to know it; the page shows the top six.
+  // Ordered by how much a person would want to know it; the page shows the first few.
   return insights.slice(0, MAX_INSIGHTS);
 }
 

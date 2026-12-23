@@ -28,6 +28,12 @@
     "totalCents": 2961,
     "savingsCents": 533,
     "cardLast4": "4242",
-    "firstItem": "SPAGHETTI 900G"
+    "firstItem": "SPAGHETTI 900G",
+    "unnamedDiscountCents": 183
+  },
+  "studentReceipt": {
+    "purchasedOn": "2026-10-08",
+    "studentCents": 324,
+    "totalCents": 3050
   }
 }

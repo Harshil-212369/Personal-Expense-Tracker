@@ -6,12 +6,14 @@ import { ChartCard } from '../components/ChartCard.tsx';
 import { EmptyState, ErrorNote, Skeleton, StatTile } from '../components/common.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { ReceiptDrawer } from '../components/ReceiptDrawer.tsx';
+import { StudentDiscountCard } from '../components/StudentDiscountCard.tsx';
 import { api } from '../lib/api.ts';
 import { longDate, money, plural } from '../lib/format.ts';
 
 export function Receipts() {
   const receipts = useQuery({ queryKey: ['receipts'], queryFn: api.receipts });
   const stats = useQuery({ queryKey: ['analytics', 'groceries'], queryFn: () => api.groceries() });
+  const discount = useQuery({ queryKey: ['analytics', 'student-discount'], queryFn: api.studentDiscount });
   const [open, setOpen] = useState<number | null>(null);
 
   const header = (
@@ -32,7 +34,8 @@ export function Receipts() {
         {header}
         <EmptyState title="No receipts yet" action={<Link className="btn primary" to="/import">Import a receipt email</Link>}>
           Metro emails a digital receipt when you scan your loyalty card. Save that email as an .eml file and import it
-          here to see every item, its unit price and what you saved.
+          here, or run <code className="inline">npm run fetch:receipts</code> to fetch them all, to see every item and
+          what your student discount saved.
         </EmptyState>
       </>
     );
@@ -49,10 +52,13 @@ export function Receipts() {
           <div className="kv">
             <StatTile label="Receipts" value={String(g.receiptCount)} foot={g.unlinkedReceipts ? `${g.unlinkedReceipts} awaiting a statement` : 'All matched to a statement line'} />
             <StatTile label="Spent" value={money(g.spendCents)} foot={plural(g.itemLines, 'item')} />
-            <StatTile label="Saved" value={money(g.savingsCents)} foot="Promotions and loyalty offers" />
+            <StatTile label="Saved" value={money(g.savingsCents)} foot="Every discount together" />
             <StatTile label="Sales tax" value={money(g.taxCents)} foot="Most groceries are zero-rated" />
           </div>
         </section>
+
+        {discount.isError ? <div className="span-12"><ErrorNote error={discount.error} /></div> : null}
+        {discount.data ? <StudentDiscountCard report={discount.data} /> : null}
 
         <ChartCard
           className="span-7"

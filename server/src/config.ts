@@ -12,6 +12,11 @@ const EnvSchema = z.object({
   DATABASE_PATH: z.string().min(1).optional(),
   API_TOKEN: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /**
+   * The only switch that lets anything leave this computer for an AI model. A key
+   * alone is not consent: other tools put ANTHROPIC_API_KEY in the shell too.
+   */
+  AI_ENABLED: z.enum(['true', 'false', '']).default('false').transform((v) => v === 'true'),
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().min(1).default('claude-opus-5-5'),
   REDACT_TERMS: z.string().optional(),
@@ -27,6 +32,7 @@ export interface Config {
   databasePath: string;
   apiToken: string | undefined;
   logLevel: string;
+  /** Undefined unless AI_ENABLED=true, whatever the environment holds. */
   anthropicApiKey: string | undefined;
   anthropicModel: string;
   redactTerms: string[];
@@ -73,7 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePath: e.DATABASE_PATH ?? path.resolve(import.meta.dirname, '../../data/ledgerlens.db'),
     apiToken,
     logLevel: e.NODE_ENV === 'test' ? 'silent' : e.LOG_LEVEL,
-    anthropicApiKey: blankToUndefined(e.ANTHROPIC_API_KEY),
+    anthropicApiKey: e.AI_ENABLED ? blankToUndefined(e.ANTHROPIC_API_KEY) : undefined,
     anthropicModel: e.ANTHROPIC_MODEL,
     redactTerms: (e.REDACT_TERMS ?? '')
       .split(',')

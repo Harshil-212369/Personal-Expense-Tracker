@@ -7,7 +7,7 @@ A single Node process serves a REST API and, in production, the built React app.
 ```
 web/src            React pages -> TanStack Query -> typed fetch client
 server/src/http    middleware (guards, validation, errors) and routes
-server/src/services  importer, categorizer, receipts, analytics, insights
+server/src/services  importer, categorizer, receipts, analytics, subscriptions, student discount, review, insights, mailbox
 server/src/parsers   one module per document format, all returning the same shape
 server/src/ai        the model gateway and the redaction that runs before it
 server/src/db        connection, transactions, SQL migrations
@@ -32,6 +32,12 @@ No floating-point arithmetic touches an amount. Dates are calendar dates without
 ### Deterministic first, model second
 
 Built-in parsers and rules handle everything they can, offline and for free. The model is for perception only (an unfamiliar layout, an unfamiliar merchant name, phrasing an observation). Arithmetic, deduplication and storage decisions stay in code. A merchant the model categorizes is saved as a rule, so it is asked once.
+
+### A guess never enters a subscription or discount total
+
+Finding a subscription means judging a rhythm: enough charges, at even intervals, at a steady price. Clear cases are counted. Unclear ones, such as a varying amount or a service seen once, become a question on the review page with the evidence listed, and stay out of the total until answered. The same goes for a 10% discount whose wording does not mention students. The day of the week is never used as evidence, because Metro's discount days differ by store and over time.
+
+An answer is stored against a stable subject (a merchant key, a discount wording, a receipt fingerprint), not a row id, so it survives rolling back and re-importing a file. "Active" and "ended" are judged from how far the billed account's imported files reach, not from today or from a purchase typed in by hand, so old data does not make everything look cancelled.
 
 ### Categorization precedence
 

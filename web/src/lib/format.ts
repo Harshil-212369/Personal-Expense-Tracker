@@ -51,6 +51,17 @@ export function longDate(iso: string): string {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 }
 
+/** "Oct 2026" */
+export function monthYear(iso: string): string {
+  const [y, m] = parts(iso);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
+/** "Oct" */
+export function monthShort(iso: string): string {
+  return MONTHS[parts(iso)[1] - 1]!;
+}
+
 /** "Sep 22 – Oct 21, 2026", dropping a repeated year. */
 export function dateRange(from: string, to: string): string {
   const sameYear = from.slice(0, 4) === to.slice(0, 4);

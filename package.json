@@ -1,6 +1,6 @@
 {
   "name": "ledgerlens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Privacy-first personal expense tracker: statement + receipt ingestion, REST API, React analytics dashboard.",
   "license": "MIT",
@@ -19,6 +19,8 @@
     "start": "npm run start -w server",
     "demo": "npm run build -w web && npm run demo -w server",
     "ingest": "npm run ingest -w server --",
+    "fetch:receipts": "npm run fetch:receipts -w server --",
+    "setup:ubuntu": "bash scripts/setup-ubuntu.sh",
     "test": "npm test -w server && npm test -w web && node --test scripts/*.test.mjs",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "lint": "eslint .",

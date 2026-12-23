@@ -6,10 +6,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.tsx';
 import { RankedBars } from '../charts/RankedBars.tsx';
+import { StackedColumns } from '../charts/StackedColumns.tsx';
 import { ChartCard } from '../components/ChartCard.tsx';
 import { Delta, ToastProvider } from '../components/common.tsx';
 import { PeriodPicker } from '../components/PeriodPicker.tsx';
-import type { ImportResult, Transaction } from '../lib/api.ts';
+import { StudentDiscountCard } from '../components/StudentDiscountCard.tsx';
+import type { ImportResult, ReviewItem, StudentDiscountReport, Subscription, Transaction } from '../lib/api.ts';
 import { buildPeriodOptions } from '../lib/periods.ts';
 
 // --- A fake API ---------------------------------------------------------------
@@ -65,7 +67,7 @@ const txn = (over: Partial<Transaction>): Transaction => ({
   amountCents: 475, type: 'purchase', categoryId: 2, categoryName: 'Dining & Coffee', categorySource: 'rule', bankCategory: 'Restaurants',
   notes: null, receiptId: null, importId: 1, accountId: 1, ...over,
 });
-const HEALTH = { status: 'ok', version: '1.0.0', ai: { enabled: false, model: null }, auth: 'none', counts: { transactions: 0, receipts: 0, imports: 0 } };
+const HEALTH = { status: 'ok', version: '1.1.0', ai: { enabled: false, model: null }, auth: 'none', counts: { transactions: 0, receipts: 0, imports: 0 } };
 
 // --- Components ---------------------------------------------------------------
 
@@ -98,6 +100,68 @@ describe('RankedBars', () => {
     expect(link).toHaveAttribute('href', '/transactions?categoryId=1');
     expect(screen.getByText('$200.00')).toBeInTheDocument();
     expect(screen.getByText('Previous period')).toBeInTheDocument();
+  });
+});
+
+describe('RankedBars colors', () => {
+  it('is red only for a row that cost more than before or needs attention', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <RankedBars
+          showPrevious
+          rows={[
+            { key: 'up', name: 'Up', cents: 300, previousCents: 200 },
+            { key: 'same', name: 'Same', cents: 200, previousCents: 200 },
+            { key: 'new', name: 'New', cents: 100 },
+            { key: 'unsure', name: 'Unsure', cents: 50, tone: 'attention' },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+    expect([...container.querySelectorAll('.rank-bar')].map((b) => b.classList.contains('attention'))).toEqual([true, false, false, true]);
+    expect(screen.getByText('More than last period')).toBeInTheDocument();
+  });
+});
+
+describe('StackedColumns', () => {
+  it('reads out each column with the arrow keys and clears on Escape', async () => {
+    const user = userEvent.setup();
+    render(
+      <StackedColumns
+        ariaLabel="Spending."
+        series={[{ key: 'a', name: 'Bills', color: 'red' }, { key: 'b', name: 'Other', color: 'blue' }]}
+        columns={[
+          { key: '1', label: 'Sep', title: 'September', values: { a: 100, b: 250 } },
+          { key: '2', label: 'Oct', title: 'October', note: 'part of the month', values: { a: 100, b: 0 } },
+        ]}
+      />,
+    );
+    await user.tab();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByText('October (part of the month)')).toBeInTheDocument();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByText('September')).toBeInTheDocument();
+    expect(screen.getByText('$3.50')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('September')).not.toBeInTheDocument();
+  });
+});
+
+describe('StudentDiscountCard', () => {
+  const report: StudentDiscountReport = {
+    range: { from: '2026-09-01', to: '2026-10-31' }, receiptCount: 6, studentCents: 1234, studentTrips: 3, reviewCents: 456, reviewTrips: 1,
+    otherCents: 789, tripsWithout: 2, missedEstimateCents: 678, withoutReceipt: { count: 1, cents: 2500 }, needsReimport: 0,
+    months: [{ month: '2026-10-01', studentCents: 1234, reviewCents: 456, otherCents: 789 }], trips: [],
+  };
+  it('keeps confirmed, unsure and missed amounts apart, and says what is unknown', () => {
+    render(<MemoryRouter><StudentDiscountCard report={report} /></MemoryRouter>);
+    expect(screen.getByText('$12.34')).toBeInTheDocument();
+    expect(screen.getByText('On 3 of 6 trips with a receipt')).toBeInTheDocument();
+    expect(screen.getByText('$4.56')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Answer on Review' })).toHaveAttribute('href', '/review');
+    expect(screen.getByText('Estimate: 10% of 2 trips with no discount')).toBeInTheDocument();
+    expect(screen.getByText(/1 Metro purchase on your statements \(\$25\.00\) has no\s+receipt here/)).toBeInTheDocument();
+    expect(screen.queryByText(/older version/)).not.toBeInTheDocument();
   });
 });
 
@@ -315,6 +379,97 @@ describe('Import', () => {
     renderApp('/import');
     expect(await screen.findByText(/nothing is ever sent off this computer/)).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+});
+
+const sub = (over: Partial<Subscription>): Subscription => ({
+  key: 'netflix', merchant: 'Netflix', categoryName: 'Subscriptions & Software', kind: 'subscription', cadence: 'monthly', currentCents: 2099,
+  monthlyCents: 2099, annualCents: 25188, occurrences: 5, totalPaidCents: 9500, firstDate: '2026-06-10', lastDate: '2026-10-10',
+  nextExpected: '2026-11-10', status: 'active', state: 'counted', decidedByYou: false, evidence: ['Charged 5 times, a month apart'], priceChange: null, ...over,
+});
+
+describe('Subscriptions', () => {
+  const report = (subscriptions: Subscription[], monthlyCents: number) => ({
+    asOf: '2026-10-21', monthlyCents, annualCents: monthlyCents * 12, reviewMonthlyCents: 4500, shareOfSpend: 0.12, subscriptions,
+    months: [{ month: '2026-10-01', subscriptionCents: 2099, otherCents: 60000, partial: true }],
+  });
+
+  it('separates certain, uncertain and ended charges, and saves an answer', async () => {
+    const user = userEvent.setup();
+    mockApi('GET', '/health', HEALTH);
+    mockApi('GET', '/analytics/subscriptions', report([
+      sub({ priceChange: { fromCents: 1799, toCents: 2099, on: '2026-09-10' } }),
+      sub({ key: 'gym', merchant: 'Northside Fitness', monthlyCents: 4500, state: 'review' }),
+      sub({ key: 'disney plus', merchant: 'Disney Plus', status: 'ended', nextExpected: null }),
+    ], 2099));
+    mockApi('POST', '/review/decisions', { id: 9, kind: 'subscription', subject: 'gym', verdict: 'yes', label: 'Northside Fitness', decidedAt: '2026-10-21' });
+    mockApi('DELETE', '/review/decisions/9', () => new Response(null, { status: 204 }));
+    renderApp('/subscriptions');
+
+    const totals = await screen.findByRole('region', { name: 'Subscription totals' });
+    expect(within(totals).getByText('1 active charge')).toBeInTheDocument();
+    expect(within(totals).getByText('Up to $45.00 a month more')).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: /^Northside Fitness: \$45\.00, not sure/ })).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: /^Disney Plus/ })).not.toBeInTheDocument();
+    expect(screen.getByText('was $17.99')).toBeInTheDocument();
+    expect(screen.getByText('Ended')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Count it: Northside Fitness' }));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ kind: 'subscription', subject: 'gym', verdict: 'yes' });
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/review/decisions/9')).toBe(true));
+  });
+
+  it('points a first-time user to import', async () => {
+    mockApi('GET', '/analytics/subscriptions', { ...report([], 0), asOf: null, months: [] });
+    renderApp('/subscriptions');
+    expect(await screen.findByRole('link', { name: /import (a|your|the)/i })).toBeInTheDocument();
+  });
+});
+
+describe('Review', () => {
+  const item: ReviewItem = {
+    kind: 'student-discount', subject: 'wording:discount 10%', question: 'Is "DISCOUNT 10%" your student discount?', detail: 'The receipt does not say.',
+    evidence: ['Exactly 10% of the items'], amountCents: 812, date: '2026-10-06', yesLabel: 'Student discount', noLabel: 'Something else',
+    parts: [
+      { subject: 'receipt:a', label: 'DISCOUNT 10%', amountCents: 400, date: '2026-10-06' },
+      { subject: 'receipt:b', label: 'DISCOUNT 10%', amountCents: 412, date: '2026-10-13' },
+    ],
+    search: 'Metro',
+  };
+
+  it('shows the evidence, answers for all or one receipt, and forgets an answer', async () => {
+    const user = userEvent.setup();
+    mockApi('GET', '/health', HEALTH);
+    mockApi('GET', '/review', { items: [item], decisions: [{ id: 4, kind: 'subscription', subject: 'gym', verdict: 'no', label: 'Northside Fitness', decidedAt: '2026-10-21' }] });
+    mockApi('POST', '/review/decisions', { id: 5, kind: item.kind, subject: item.subject, verdict: 'yes', label: 'x', decidedAt: '2026-10-21' });
+    mockApi('DELETE', '/review/decisions/4', () => new Response(null, { status: 204 }));
+    renderApp('/review');
+
+    expect(await screen.findByText(item.question)).toBeInTheDocument();
+    expect(screen.getByText('Exactly 10% of the items')).toBeInTheDocument();
+    expect(screen.getByLabelText('1 question waiting')).toBeInTheDocument();
+    expect(await screen.findByText('Everything is computed on this computer. AI is off.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: `Student discount: ${item.question}` }));
+    await user.click(screen.getByText('Answer for each of the 2 receipts instead'));
+    const second = await screen.findByRole('button', { name: /^Something else: receipt of .*13/ });
+    await waitFor(() => expect(second).toBeEnabled());
+    await user.click(second);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { kind: item.kind, subject: item.subject, verdict: 'yes' },
+      { kind: item.kind, subject: 'receipt:b', verdict: 'no' },
+    ]));
+    await user.click(screen.getByRole('button', { name: 'Forget the answer about Northside Fitness' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+  });
+
+  it('says so when nothing is uncertain, and when AI is on', async () => {
+    mockApi('GET', '/health', { ...HEALTH, ai: { enabled: true, model: 'm' } });
+    mockApi('GET', '/review', { items: [], decisions: [] });
+    renderApp('/review');
+    expect(await screen.findByText('Nothing to review')).toBeInTheDocument();
+    expect(await screen.findByText(/^AI is on/)).toBeInTheDocument();
   });
 });
 

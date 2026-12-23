@@ -2,7 +2,7 @@ import PostalMime from 'postal-mime';
 import { isValidYmd, toIsoDate } from '../lib/dates.ts';
 import { parseMoneyToCents, sumCents } from '../lib/money.ts';
 import { check, ParseError } from './types.ts';
-import type { ParsedReceipt, ParsedReceiptItem, ReconciliationCheck } from './types.ts';
+import type { ParsedDiscount, ParsedReceipt, ParsedReceiptItem, ReconciliationCheck } from './types.ts';
 
 /**
  * Parser for Metro (Canada) digital receipt emails.
@@ -16,7 +16,10 @@ import type { ParsedReceipt, ParsedReceiptItem, ReconciliationCheck } from './ty
  * survey code. None of them are needed and none are stored.
  */
 
-const PRICE_LINE = /^(.+?)(?:\s{2,}([A-Z]{1,3}))?\s{2,}(-?\d{1,5}\.\d{2})-?\s*$/;
+const PRICE_LINE = /^(.+?)(?:\s{2,}([A-Z]{1,3}))?\s{2,}(-?\d{1,5}\.\d{2})(-?)\s*$/;
+// "(3.49@10.00%)": what a percentage discount was taken from.
+const DISCOUNT_BASIS = /^\((\d{1,5}\.\d{2})\s*@\s*(\d{1,2}(?:\.\d+)?)\s*%\)$/;
+const DISCOUNT_WORDS = /Discount|Offer|Rabais|Offre|Student|[ÉE]tudiant/i;
 // "0.835 kg @ $1.96/kg   1.64"  |  "2 @ $2.49   4.98"  |  "3 @ 3/$5.00   5.00"
 const QUANTITY_LINE = /^(\d+(?:\.\d+)?)\s*(kg|lb|g)?\s*@\s*(?:(\d+)\s*\/\s*)?\$?\s*(\d+\.\d{2})(?:\s*\/\s*(?:kg|lb|g|ea))?\s+(-?\d{1,5}\.\d{2})\s*$/i;
 const TAX_LINE = /^(?:\d+\.\d{2}\s+)?(HST|GST|PST|QST|TPS|TVQ)\b.*?(\d+\.\d{2})\s*$/i;
@@ -118,6 +121,18 @@ function parsePurchaseDate(lines: string[], fallback: string | undefined): { dat
   throw new ParseError('Could not find the purchase date on this receipt.');
 }
 
+/** Drops the department from a discount label, so one offer has one wording across departments. */
+function discountWording(label: string, departments: ReadonlySet<string>): string {
+  let text = label.replace(/\s+/g, ' ').trim();
+  for (const department of departments) {
+    if (text.toUpperCase().startsWith(`${department.toUpperCase()} `)) {
+      text = text.slice(department.length + 1);
+      break;
+    }
+  }
+  return text.toLowerCase();
+}
+
 export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
   const { lines } = email;
   const warnings: string[] = [];
@@ -139,7 +154,10 @@ export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
 
   const storeMatch = lines.map((l) => /Store\s*#\s*(\d+)/i.exec(l)).find(Boolean);
   const items: ParsedReceiptItem[] = [];
-  let discountCents = 0;
+  const discounts: ParsedDiscount[] = [];
+  const departments = new Set<string>();
+  let offerHeading: string | undefined;
+  let discountLabel: string | undefined;
   let department: string | undefined;
   let pendingName: string | undefined;
 
@@ -175,11 +193,27 @@ export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
 
     const priced = PRICE_LINE.exec(line);
     if (priced) {
-      const cents = parseMoneyToCents(priced[3]!);
-      if (cents === null) continue;
+      const printed = parseMoneyToCents(priced[3]!);
+      if (printed === null) continue;
+      // Some tills print a negative amount with the minus sign after it: "0.35-".
+      const cents = priced[4] ? -Math.abs(printed) : printed;
       if (cents < 0) {
         // "(3.49@10.00%)   -0.35": a basket-level discount, not a product.
-        discountCents += cents;
+        // The label is on the line above, or on this line when no basis is printed.
+        const text = priced[1]!.trim();
+        const basis = DISCOUNT_BASIS.exec(text);
+        const label = basis ? (discountLabel ?? 'Discount') : text;
+        const rate = basis ? Number(basis[2]) : Number(/(\d{1,2}(?:\.\d+)?)\s*%/.exec(label)?.[1] ?? NaN);
+        const baseCents = basis ? parseMoneyToCents(basis[1]!) : null;
+        discounts.push({
+          ...(offerHeading ? { heading: offerHeading } : {}),
+          label,
+          wording: discountWording(label, departments),
+          ...(Number.isFinite(rate) ? { ratePercent: rate } : {}),
+          ...(baseCents !== null ? { baseCents } : {}),
+          amountCents: -cents,
+        });
+        discountLabel = undefined;
       } else {
         items.push({
           ...(department ? { department } : {}),
@@ -200,8 +234,14 @@ export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
     const next = lines[i + 1] ?? '';
     if (QUANTITY_LINE.test(next)) {
       pendingName = line.trim();
-    } else if (/^[A-Z][A-Z .&/'-]{1,28}$/.test(line) && !/Discount|Offer/i.test(line)) {
+    } else if (DISCOUNT_WORDS.test(line)) {
+      // Directly above a discount amount it is that discount's label; otherwise it titles the block.
+      const priceBelow = PRICE_LINE.exec(next);
+      if (priceBelow && DISCOUNT_BASIS.test(priceBelow[1]!.trim())) discountLabel = line.trim();
+      else offerHeading = line.trim();
+    } else if (/^[A-Z][A-Z .&/'-]{1,28}$/.test(line)) {
       department = line.trim();
+      departments.add(department);
     }
   }
 
@@ -233,6 +273,7 @@ export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
   const savingsCents = money(/Total of your savings\s+(\d+\.\d{2})/i) ?? 0;
   const purchased = parsePurchaseDate(lines, email.date);
 
+  const discountCents = -sumCents(discounts.map((d) => d.amountCents));
   const itemsTotal = sumCents(items.map((item) => item.totalCents));
   const checks: ReconciliationCheck[] = [
     check('Items and discounts add up to SUBTOTAL', subtotalCents, itemsTotal + discountCents),
@@ -260,6 +301,7 @@ export function parseMetroReceipt(email: EmailEnvelope): ParsedReceipt {
     ...(purchased.time ? { purchasedTime: purchased.time } : {}),
     items,
     discountCents,
+    discounts,
     subtotalCents,
     taxCents,
     totalCents,

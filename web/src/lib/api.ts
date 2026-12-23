@@ -5,8 +5,8 @@
  */
 import type {
   Anomaly, CalendarData, Category, CategoryBreakdown, GroceryStats, Habits, HealthResponse, ImportRecord,
-  ImportResult, InsightsResponse, MerchantBreakdown, Page, Receipt, RecurringCharge, Rule, Summary,
-  TimeseriesPoint, Transaction,
+  ImportResult, InsightsResponse, MerchantBreakdown, Page, Receipt, RecurringCharge, ReviewDecision,
+  ReviewKind, ReviewQueue, Rule, StudentDiscountReport, SubscriptionReport, Summary, TimeseriesPoint, Transaction,
 } from '../../../server/src/contracts.ts';
 
 export type * from '../../../server/src/contracts.ts';
@@ -146,10 +146,17 @@ export const api = {
   merchants: (range: Range) => request<MerchantBreakdown[]>(`/analytics/merchants${toQuery(scopeQuery(range))}`),
   calendar: (range: Range) => request<CalendarData>(`/analytics/calendar${toQuery(scopeQuery(range))}`),
   recurring: () => request<RecurringCharge[]>('/analytics/recurring'),
+  subscriptions: () => request<SubscriptionReport>('/analytics/subscriptions'),
+  studentDiscount: () => request<StudentDiscountReport>('/analytics/student-discount'),
   anomalies: (range: Range) => request<Anomaly[]>(`/analytics/anomalies${toQuery(scopeQuery(range))}`),
   habits: (range: Range) => request<Habits>(`/analytics/habits${toQuery(scopeQuery(range))}`),
   groceries: (range?: Range) => request<GroceryStats>(`/analytics/groceries${toQuery(range ? scopeQuery(range) : {})}`),
   insights: (range: Range) => request<InsightsResponse>(`/analytics/insights${toQuery(scopeQuery(range))}`),
+
+  review: () => request<ReviewQueue>('/review'),
+  answerReview: (body: { kind: ReviewKind; subject: string; verdict: 'yes' | 'no' }) =>
+    request<ReviewDecision>('/review/decisions', json('POST', body)),
+  forgetDecision: (id: number) => request<void>(`/review/decisions/${id}`, { method: 'DELETE' }),
 
   aiInsights: (range: Range) => request<InsightsResponse>('/ai/insights', json('POST', scopeQuery(range))),
   aiCategorize: () =>

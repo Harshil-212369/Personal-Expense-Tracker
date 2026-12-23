@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**', 'claude/**']
   pull_request:
   workflow_dispatch:
 
@@ -59,12 +59,29 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: The Ubuntu setup script is valid shell
+        run: bash -n scripts/setup-ubuntu.sh && shellcheck scripts/setup-ubuntu.sh
       - name: Server tests (fails under 90% line coverage)
         run: npm test -w server
       - name: Web tests
         run: npm test -w web
       - name: Production build
         run: npm run build
+
+  setup:
+    name: Ubuntu setup from a clean checkout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: bash scripts/setup-ubuntu.sh
+      - name: Private files are private, and the demo data imports
+        run: |
+          test "$(stat -c %a .env)" = 600
+          test "$(stat -c %a data)" = 700
+          npm run seed:demo -w server
 
   audit:
     name: Dependency audit

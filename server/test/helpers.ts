@@ -31,8 +31,9 @@ export const expected = JSON.parse(readFileSync(path.join(FIXTURES, 'expected.js
   october: StatementTruth;
   receipt: {
     purchasedOn: string; time: string; itemCount: number; subtotalCents: number; taxCents: number;
-    totalCents: number; savingsCents: number; cardLast4: string; firstItem: string;
+    totalCents: number; savingsCents: number; cardLast4: string; firstItem: string; unnamedDiscountCents: number;
   };
+  studentReceipt: { purchasedOn: string; studentCents: number; totalCents: number };
 };
 
 export interface TestContext {

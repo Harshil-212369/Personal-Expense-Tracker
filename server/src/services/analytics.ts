@@ -1,21 +1,15 @@
 import type {
   Anomaly, CalendarData, CategoryBreakdown, DateRange, GroceryStats, Habits, MerchantBreakdown,
-  RecurringCharge, Scope, Summary, TimeseriesPoint,
+  Scope, Summary, TimeseriesPoint,
 } from '../contracts.ts';
 import type { Db } from '../db/database.ts';
-import { addDays, daysBetween, eachDay, todayIso, weekdayIndex } from '../lib/dates.ts';
+import { addDays, addMonths, daysBetween, eachDay, todayIso, weekdayIndex } from '../lib/dates.ts';
 import { notFound } from '../lib/errors.ts';
 import { formatCents } from '../lib/money.ts';
+import { groupBy, median } from '../lib/stats.ts';
+import { allPurchases, SPEND } from './spend.ts';
 
-/**
- * Every figure here is computed from the same definition of "spending":
- * purchases, refunds, fees and interest in expense categories. Card payments
- * and reward credits are excluded, and refunds net against purchases, so the
- * dashboard total is what the period actually cost.
- */
-const SPEND = `
-  FROM transactions t JOIN categories c ON c.id = t.category_id
-  WHERE c.kind = 'expense' AND t.type IN ('purchase', 'refund', 'fee', 'interest')`;
+export { recurring } from './subscriptions.ts';
 
 /**
  * The row filter for a scope. A statement scope selects by import, because a
@@ -30,13 +24,6 @@ function within(scope: Scope): { sql: string; params: Array<string | number> } {
 
 function inScope(scope: Scope, row: { txnDate: string; importId: number | null }): boolean {
   return scope.importId ? row.importId === scope.importId : row.txnDate >= scope.from && row.txnDate <= scope.to;
-}
-
-export function median(values: number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
 function quantile(sorted: number[], q: number): number {
@@ -76,12 +63,6 @@ export function resolveScope(db: Db, input: { from?: string | undefined; to?: st
   const to = input.to ?? bounds?.to ?? todayIso();
   const from = input.from ?? bounds?.from ?? addDays(to, -29);
   return from <= to ? { from, to } : { from: to, to };
-}
-
-function addMonths(iso: string, months: number): string {
-  const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
-  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay))).toISOString().slice(0, 10);
 }
 
 /**
@@ -265,66 +246,6 @@ export function calendar(db: Db, range: Scope): CalendarData {
       avgPerDayCents: occurrences ? Math.round(w.cents / occurrences) : 0,
     })),
   };
-}
-
-interface PurchaseRow {
-  id: number;
-  txnDate: string;
-  merchant: string;
-  amountCents: number;
-  categoryName: string;
-  importId: number | null;
-}
-
-function allPurchases(db: Db): PurchaseRow[] {
-  return db
-    .prepare(
-      `SELECT t.id, t.txn_date AS txnDate, t.merchant, t.amount_cents AS amountCents, c.name AS categoryName, t.import_id AS importId
-       ${SPEND} AND t.type = 'purchase' ORDER BY t.txn_date, t.id`,
-    )
-    .all() as unknown as PurchaseRow[];
-}
-
-function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const k = key(row);
-    const list = groups.get(k);
-    if (list) list.push(row);
-    else groups.set(k, [row]);
-  }
-  return groups;
-}
-
-/**
- * Finds subscriptions and bills: a merchant charged at a steady monthly
- * interval for a steady amount. Frequent merchants (coffee, transit) fail the
- * interval test, so they are not mistaken for subscriptions.
- */
-export function recurring(db: Db): RecurringCharge[] {
-  const out: RecurringCharge[] = [];
-  for (const [, rows] of groupBy(allPurchases(db), (r) => r.merchant.toLowerCase())) {
-    if (rows.length < 2) continue;
-    const intervals = rows.slice(1).map((row, i) => daysBetween(rows[i]!.txnDate, row.txnDate));
-    const typicalInterval = median(intervals);
-    const typicalCents = median(rows.map((r) => r.amountCents));
-    const steadyInterval = typicalInterval >= 26 && typicalInterval <= 35 && intervals.every((d) => d >= 20 && d <= 45);
-    const steadyAmount = rows.every((r) => Math.abs(r.amountCents - typicalCents) <= Math.max(100, typicalCents * 0.15));
-    if (!steadyInterval || !steadyAmount) continue;
-    const last = rows.at(-1)!;
-    out.push({
-      merchant: last.merchant,
-      categoryName: last.categoryName,
-      typicalCents,
-      occurrences: rows.length,
-      intervalDays: typicalInterval,
-      lastDate: last.txnDate,
-      // A monthly bill lands on the same day next month, clamped for short months (Jan 31 -> Feb 28).
-      nextExpected: addMonths(last.txnDate, 1),
-      annualCents: typicalCents * 12,
-    });
-  }
-  return out.sort((a, b) => b.typicalCents - a.typicalCents);
 }
 
 /**

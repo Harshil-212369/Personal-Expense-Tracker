@@ -9,6 +9,8 @@ export interface RankedRow {
   note?: string;
   /** Previous-period value, drawn as a tick on the track. */
   previousCents?: number;
+  /** Red marks a row that needs attention; its note has to say why in words. */
+  tone?: 'attention';
   /** Where clicking the row leads. */
   to?: string;
   /** Extra context for assistive tech and the native tooltip. */
@@ -28,12 +30,14 @@ export function RankedBars({ rows, showPrevious = false }: { rows: RankedRow[]; 
         {rows.map((row) => {
           const width = `${Math.max(0, (row.cents / scaleMax) * 100)}%`;
           const previous = showPrevious && row.previousCents && row.previousCents > 0 ? row.previousCents : null;
+          // Against a previous period, red means it cost more this time, matching the up arrow elsewhere.
+          const attention = row.tone === 'attention' || (previous !== null && row.cents > previous);
           const summary = `${row.name}: ${money(row.cents)}${row.note ? `, ${row.note}` : ''}${previous ? `, previously ${money(previous)}` : ''}${row.description ? `. ${row.description}` : ''}`;
           const content = (
             <>
               <span className="rank-name">{row.name}</span>
               <span className="rank-track" aria-hidden="true">
-                <span className="rank-bar" style={{ width }} />
+                <span className={`rank-bar${attention ? ' attention' : ''}`} style={{ width }} />
                 {previous ? <span className="rank-prev" style={{ left: `calc(${(previous / scaleMax) * 100}% - 1px)` }} /> : null}
               </span>
               <span className="rank-value num">
@@ -51,7 +55,8 @@ export function RankedBars({ rows, showPrevious = false }: { rows: RankedRow[]; 
       </div>
       {showPrevious && rows.some((r) => (r.previousCents ?? 0) > 0) ? (
         <div className="legend" style={{ marginTop: 12 }}>
-          <span className="legend-item"><span className="key-box" style={{ color: 'var(--blue)' }} />This period</span>
+          <span className="legend-item"><span className="key-box" style={{ color: 'var(--red)' }} />More than last period</span>
+          <span className="legend-item"><span className="key-box" style={{ color: 'var(--blue)' }} />The same, less or new</span>
           <span className="legend-item"><span style={{ width: 2, height: 14, background: 'var(--ink-2)', borderRadius: 1 }} />Previous period</span>
         </div>
       ) : null}

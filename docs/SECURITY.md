@@ -8,7 +8,7 @@ LedgerLens holds bank statements. This document says what it protects, how, and 
 |---|---|---|
 | Statements, receipts | Wherever you keep them; read in memory on import | Committed to git by accident |
 | The ledger | `data/ledgerlens.db` (git-ignored) | Committed, or read by another site in your browser |
-| API keys | `.env` (git-ignored) or the environment | Committed, logged |
+| API keys, mail app password | `.env` (git-ignored) or the environment | Committed, logged |
 | Personal identifiers | Inside the documents | Sent to a third party, or left in a fixture |
 
 ## Keeping data out of the repository
@@ -50,7 +50,11 @@ It prints a masked preview, never the value it found, and fails closed if it can
 
 ## What leaves the machine
 
-Nothing, unless `ANTHROPIC_API_KEY` is set **and** you use an AI feature. Each feature sends the minimum it needs:
+Two things can, and both are off until you configure them.
+
+**Your mail provider**, when you run `npm run fetch:receipts`. It signs in over TLS 1.2 or newer with certificate checks. The mailbox is opened with `EXAMINE`, so the mail server itself refuses changes, and messages stay unread. Only mail from `RECEIPT_SENDERS` is searched for and downloaded, nothing is written to disk except the parsed receipt, and a receipt fetched this way is never passed to a model whatever the AI settings say. The app password sits in `.env` in plain text and opens the whole mailbox: `setup-ubuntu.sh` makes the file readable only by you, and you can revoke the password at any time.
+
+**The Claude API**, only when `AI_ENABLED=true` **and** `ANTHROPIC_API_KEY` is set **and** you use an AI feature. A key alone does nothing, because other tools put one in the shell too. Subscriptions, discounts, the review page and the built-in insights never use it. Each feature sends the minimum it needs:
 
 | Feature | Sent | Not sent |
 |---|---|---|

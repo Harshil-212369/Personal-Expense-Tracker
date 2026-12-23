@@ -36,3 +36,16 @@ test('transactions with a receipt open', async ({ page }) => {
   await settle(page);
   await page.screenshot({ path: path.join(OUT, 'receipt.png') });
 });
+
+for (const [route, heading, file] of [
+  ['/subscriptions', 'Who bills you most', 'subscriptions.png'],
+  ['/receipts', 'Metro student discount', 'student-discount.png'],
+  ['/review', 'Possible subscriptions', 'review.png'],
+] as const) {
+  test(file, async ({ page }) => {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: path.join(OUT, file) });
+  });
+}

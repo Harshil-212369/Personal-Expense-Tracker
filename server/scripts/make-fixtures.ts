@@ -8,7 +8,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { generateStatements, renderCibcCsv, renderGenericCsv, renderReceiptEmail, renderStatementPdf } from './synthetic.ts';
+import { generateStatements, renderCibcCsv, renderGenericCsv, renderReceiptEmail, renderStatementPdf, withStudentDiscount } from './synthetic.ts';
 
 const outDir = path.join(import.meta.dirname, '../test/fixtures/synthetic');
 mkdirSync(outDir, { recursive: true });
@@ -21,6 +21,7 @@ writeFileSync(path.join(outDir, 'statement-2026-10.pdf'), await renderStatementP
 writeFileSync(path.join(outDir, 'cibc-export-2026-10.csv'), renderCibcCsv(october));
 writeFileSync(path.join(outDir, 'generic-2026-10.csv'), renderGenericCsv(october));
 writeFileSync(path.join(outDir, 'metro-receipt.eml'), renderReceiptEmail(october.receipts[0]!));
+writeFileSync(path.join(outDir, 'metro-receipt-student.eml'), renderReceiptEmail(withStudentDiscount(october.receipts[1]!)));
 
 // Ground truth for the tests, so assertions do not hard-code generated numbers.
 const truth = (s: (typeof statements)[number]) => ({
@@ -34,6 +35,7 @@ const truth = (s: (typeof statements)[number]) => ({
   paymentsCents: s.payments.reduce((sum, p) => sum + p.amountCents, 0),
 });
 const receipt = october.receipts[0]!;
+const student = withStudentDiscount(october.receipts[1]!);
 writeFileSync(
   path.join(outDir, 'expected.json'),
   JSON.stringify(
@@ -50,6 +52,13 @@ writeFileSync(
         savingsCents: receipt.savingsCents,
         cardLast4: receipt.cardLast4,
         firstItem: receipt.lines[0]!.name,
+        // Loyalty-style 10% lines that do not say "student": the app has to ask about these.
+        unnamedDiscountCents: -receipt.discounts.reduce((sum, d) => sum + d.cents, 0),
+      },
+      studentReceipt: {
+        purchasedOn: student.purchasedOn,
+        studentCents: -student.discounts[0]!.cents,
+        totalCents: student.totalCents,
       },
     },
     null,

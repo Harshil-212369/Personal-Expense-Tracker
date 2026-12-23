@@ -1,0 +1,50 @@
+Return-Path: <transaction@transaction-metro.ca>
+Authentication-Results: mx.example.test; dkim=pass header.i=@transaction-metro.ca
+MIME-Version: 1.0
+Date: Thu, 08 Oct 2026 17:53:30 +0000
+From: Metro Receipts <transaction@transaction-metro.ca>
+To: alex.sample@example.test
+Message-ID: <2026-10-08.3050@synthetic.example.test>
+Subject: Alex, your digital receipt has arrived.
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body><table><tr><td style="font-family:monospace">Thank&nbsp;you&nbsp;for&nbsp;your&nbsp;recent&nbsp;purchase&nbsp;at&nbsp;Metro</td></tr>
+<tr><td style="font-family:monospace">Store&nbsp;#109001&nbsp;(416)&nbsp;555-0142</td></tr>
+<tr><td style="font-family:monospace">E&amp;OE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;HST#&nbsp;R000000000</td></tr>
+<tr><td style="font-family:monospace">Moi&nbsp;Rewards&nbsp;program</td></tr>
+<tr><td style="font-family:monospace">Moi&nbsp;Rewards&nbsp;card&nbsp;number:000000000</td></tr>
+<tr><td style="font-family:monospace">Customer&nbsp;Number:9001</td></tr>
+<tr><td style="font-family:monospace">GROCERY</td></tr>
+<tr><td style="font-family:monospace">SPAGHETTI&nbsp;900G&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2.79</td></tr>
+<tr><td style="font-family:monospace">SPARKLING&nbsp;WATER&nbsp;12PK&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;H&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;5.99</td></tr>
+<tr><td style="font-family:monospace">POTATO&nbsp;CHIPS&nbsp;200G&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;H&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;3.99</td></tr>
+<tr><td style="font-family:monospace">PRODUCE</td></tr>
+<tr><td style="font-family:monospace">PREMIUM&nbsp;BANANA</td></tr>
+<tr><td style="font-family:monospace">0.380&nbsp;kg&nbsp;@&nbsp;$1.74/kg&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0.66</td></tr>
+<tr><td style="font-family:monospace">GALA&nbsp;APPLE</td></tr>
+<tr><td style="font-family:monospace">0.451&nbsp;kg&nbsp;@&nbsp;$4.39/kg&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1.98</td></tr>
+<tr><td style="font-family:monospace">TOMATO&nbsp;ON&nbsp;THE&nbsp;VINE</td></tr>
+<tr><td style="font-family:monospace">0.373&nbsp;kg&nbsp;@&nbsp;$6.59/kg&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2.46</td></tr>
+<tr><td style="font-family:monospace">DAIRY</td></tr>
+<tr><td style="font-family:monospace">MILK&nbsp;2%&nbsp;2L&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;5.49</td></tr>
+<tr><td style="font-family:monospace">LARGE&nbsp;EGGS&nbsp;12&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;4.79</td></tr>
+<tr><td style="font-family:monospace">SERV.&nbsp;BAKERY</td></tr>
+<tr><td style="font-family:monospace">SOURDOUGH&nbsp;LOAF&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;4.29</td></tr>
+<tr><td style="font-family:monospace">Discounts</td></tr>
+<tr><td style="font-family:monospace">STUDENT&nbsp;DISCOUNT&nbsp;10%</td></tr>
+<tr><td style="font-family:monospace">(32.44@10.00%)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;-3.24</td></tr>
+<tr><td style="font-family:monospace">SUBTOTAL&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;29.20</td></tr>
+<tr><td style="font-family:monospace">9.98&nbsp;&nbsp;HST&nbsp;(13.000)%&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1.30</td></tr>
+<tr><td style="font-family:monospace">TOTAL&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;30.50</td></tr>
+<tr><td style="font-family:monospace">CREDIT&nbsp;CR&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;30.50</td></tr>
+<tr><td style="font-family:monospace">Total&nbsp;number&nbsp;of&nbsp;items&nbsp;sold&nbsp;=&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9</td></tr>
+<tr><td style="font-family:monospace">******&nbsp;Your&nbsp;savings&nbsp;today&nbsp;******</td></tr>
+<tr><td style="font-family:monospace">Total&nbsp;of&nbsp;your&nbsp;savings&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;3.24</td></tr>
+<tr><td style="font-family:monospace">Trans.&nbsp;Type:&nbsp;&nbsp;PURCHASE</td></tr>
+<tr><td style="font-family:monospace">Account:&nbsp;&nbsp;VISA&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CAD$&nbsp;30.50</td></tr>
+<tr><td style="font-family:monospace">Card&nbsp;Type:&nbsp;&nbsp;CREDIT</td></tr>
+<tr><td style="font-family:monospace">Card&nbsp;Number:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;************4242&nbsp;P</td></tr>
+<tr><td style="font-family:monospace">DateTime:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;26/10/08&nbsp;17:53:00</td></tr>
+<tr><td style="font-family:monospace">00&nbsp;APPROVED&nbsp;&nbsp;-&nbsp;THANK&nbsp;YOU</td></tr>
+<tr><td style="font-family:monospace">***&nbsp;CUSTOMER&nbsp;COPY&nbsp;***</td></tr></table></body></html>

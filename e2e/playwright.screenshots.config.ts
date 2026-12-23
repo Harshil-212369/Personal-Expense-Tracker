@@ -21,6 +21,8 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1.5,
+    // Use an installed Chromium instead of the one Playwright downloads.
+    ...(process.env.CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.CHROMIUM_PATH } } : {}),
     locale: 'en-CA',
     timezoneId: 'America/Toronto',
   },

@@ -22,7 +22,7 @@ export interface AiCategorizeResult {
  * Low-confidence answers are dropped rather than stored.
  */
 export async function categorizeUncategorized(db: Db, ai: AiGateway | null): Promise<AiCategorizeResult> {
-  if (!ai) throw serviceUnavailable('AI categorization is not configured. Set ANTHROPIC_API_KEY to enable it.');
+  if (!ai) throw serviceUnavailable('AI categorization is not configured. Set AI_ENABLED=true and ANTHROPIC_API_KEY to enable it.');
 
   const merchants = db
     .prepare(

@@ -149,7 +149,7 @@ export function ImportPage() {
           </label>
         ) : (
           <p className="muted" style={{ fontSize: 13.5 }}>
-            Unknown statement layouts can be read by Claude when <code className="inline">ANTHROPIC_API_KEY</code> is set. Without it, nothing is ever sent off this computer.
+            Unknown statement layouts can be read by Claude when <code className="inline">AI_ENABLED=true</code> and an API key are set. Without both, nothing is ever sent off this computer.
           </p>
         )}
 

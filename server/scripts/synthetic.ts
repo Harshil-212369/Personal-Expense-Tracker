@@ -73,6 +73,8 @@ export interface SynthReceipt {
   purchasedOn: string;
   time: string;
   lines: SynthReceiptLine[];
+  /** Title printed above the discount block; a loyalty offer unless set. */
+  offerHeading?: string;
   discounts: Array<{ label: string; baseCents: number; cents: number }>;
   subtotalCents: number;
   taxableCents: number;
@@ -196,12 +198,31 @@ function makeReceipt(rng: Rng, purchasedOn: string): SynthReceipt {
   };
 }
 
+/** The same basket with a named student discount on everything instead of the loyalty offers. */
+export function withStudentDiscount(receipt: SynthReceipt, label = 'STUDENT DISCOUNT 10%'): SynthReceipt {
+  const itemsTotal = receipt.lines.reduce((sum, l) => sum + l.totalCents, 0);
+  const saved = Math.round(itemsTotal * 0.1);
+  const subtotalCents = itemsTotal - saved;
+  return {
+    ...receipt,
+    offerHeading: 'Discounts',
+    discounts: [{ label, baseCents: itemsTotal, cents: -saved }],
+    subtotalCents,
+    totalCents: subtotalCents + receipt.taxCents,
+    savingsCents: saved + receipt.lines.reduce((sum, l) => sum + l.savingCents, 0),
+  };
+}
+
 /**
  * Generates `months` consecutive statements, the last one closing on
  * `lastPeriodEnd`. Statement periods run from the 22nd to the 21st.
+ *
+ * `story` adds the events the demo is about, without disturbing the random
+ * sequence: a price rise, a cancelled and an uncertain subscription, a double
+ * charge, and student discounts on some grocery trips.
  */
-export function generateStatements(options: { seed?: number; months?: number; lastPeriodEnd?: string; receiptsForLast?: number } = {}): SynthStatement[] {
-  const { seed = 20260101, months = 6, lastPeriodEnd = '2026-10-21', receiptsForLast = 2 } = options;
+export function generateStatements(options: { seed?: number; months?: number; lastPeriodEnd?: string; receiptsForLast?: number; story?: boolean } = {}): SynthStatement[] {
+  const { seed = 20260101, months = 6, lastPeriodEnd = '2026-10-21', receiptsForLast = 2, story = false } = options;
   const rng = createRng(seed);
   const [endYear, endMonth] = lastPeriodEnd.split('-').map(Number) as [number, number];
   const monthFactor = [0.9, 1.0, 1.18, 0.94, 1.27, 1.06, 1.0, 1.1, 0.97, 1.2, 0.92, 1.05];
@@ -253,7 +274,7 @@ export function generateStatements(options: { seed?: number; months?: number; la
         city: sub.city,
         province: sub.province,
         bankCategory: sub.bankCategory,
-        amountCents: sub.amountCents,
+        amountCents: story && sub.description === 'NETFLIX.COM' && index >= 3 ? 2146 : sub.amountCents,
         multiplier: true,
       });
     }
@@ -264,8 +285,10 @@ export function generateStatements(options: { seed?: number; months?: number; la
     const trips = Math.round(4 * factor);
     for (let t = 0; t < trips; t++) {
       const txnDate = dayAt(rng.int(0, length - 3));
-      const receipt = makeReceipt(rng, txnDate);
-      if (m < receiptsForLast) receipts.push(receipt);
+      const basket = makeReceipt(rng, txnDate);
+      const receipt = story && (t + index) % 2 === 0 ? withStudentDiscount(basket) : basket;
+      // One trip per period has no receipt, as happens when the loyalty card is not scanned.
+      if (m < receiptsForLast && !(story && t === trips - 1)) receipts.push(receipt);
       add({ txnDate, description: 'METRO 9001', city: 'TORONTO', province: 'ON', bankCategory: 'Retail and Grocery', amountCents: receipt.totalCents, multiplier: true });
     }
 
@@ -283,6 +306,17 @@ export function generateStatements(options: { seed?: number; months?: number; la
       // A merchant name that fills its 25-character field and runs into the city.
       add({ txnDate: dayAt(9), description: 'IKEA TORONTO DOWNTOWN 100', city: 'TORONTO', province: 'ON', bankCategory: 'Home and Office Improvement', amountCents: 2789 });
       add({ txnDate: dayAt(17), description: 'CASHBACK/REMISE EN ARGENT', city: '', province: '', bankCategory: 'Other Transactions', amountCents: -3712 });
+    }
+
+    if (story) {
+      const place = { city: 'TORONTO', province: 'ON' };
+      const inPeriod = (day: number) => toIsoDate(end.getUTCFullYear(), end.getUTCMonth() + 1, day);
+      if (index < 3) add({ txnDate: inPeriod(6), description: 'DISNEY PLUS', ...place, bankCategory: 'Hotel, Entertainment and Recreation', amountCents: 1355 });
+      if (index >= months - 2) add({ txnDate: inPeriod(11), description: 'NORTHSIDE FITNESS', ...place, bankCategory: 'Personal and Household Expenses', amountCents: 2825 });
+      if (index === months - 1) {
+        add({ txnDate: inPeriod(18), description: 'ADOBE CREATIVE', ...place, bankCategory: 'Home and Office Improvement', amountCents: 1469 });
+        for (let copy = 0; copy < 2; copy++) add({ txnDate: inPeriod(14), description: 'SQ *NOODLE HOUSE', ...place, bankCategory: 'Restaurants', amountCents: 1985 });
+      }
     }
 
     charges.sort((a, b) => a.txnDate.localeCompare(b.txnDate) || a.postDate.localeCompare(b.postDate));
@@ -474,7 +508,7 @@ export function renderReceiptEmail(receipt: SynthReceipt): string {
     }
     if (line.savingCents) out.push(`Saving ${plain(line.savingCents)}`);
   }
-  if (receipt.discounts.length) out.push('Special Bonus Offer');
+  if (receipt.discounts.length) out.push(receipt.offerHeading ?? 'Special Bonus Offer');
   for (const discount of receipt.discounts) {
     out.push(discount.label, row(`(${plain(discount.baseCents)}@10.00%)`, plain(discount.cents)));
   }

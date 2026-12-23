@@ -14,7 +14,7 @@ const fixture = (name: string) => path.join(FIXTURES, name);
 const truth = JSON.parse(readFileSync(fixture('expected.json'), 'utf8')) as {
   september: { chargeCount: number; paymentCount: number; purchasesCents: number };
   october: { chargeCount: number; paymentCount: number; purchasesCents: number; periodStart: string; periodEnd: string };
-  receipt: { itemCount: number; totalCents: number; firstItem: string };
+  receipt: { itemCount: number; totalCents: number; firstItem: string; unnamedDiscountCents: number };
 };
 const dollars = (cents: number) => `$${(cents / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -187,8 +187,40 @@ test('the receipts page itemizes what was bought', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Receipt' }).getByText('Subtotal')).toBeVisible();
 });
 
+test('the subscriptions page names who bills every month, and a wrong guess can be undone', async ({ page }) => {
+  await page.goto('/subscriptions');
+  const totals = page.getByRole('region', { name: 'Subscription totals' });
+  await expect(totals.getByText('5 active charges')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Who bills you most' }).getByRole('listitem', { name: /^Fido Mobile: \$62\.15/ })).toBeVisible();
+
+  const chart = page.getByRole('img', { name: /split into subscriptions and everything else/ });
+  await chart.focus();
+  // From the first column, because the last one is the month of the manual entry above: today.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('status').filter({ hasText: 'Oct 2026' })).toContainText('Subscriptions and bills');
+
+  await page.getByRole('button', { name: 'Not one: Netflix' }).click();
+  await expect(totals.getByText('4 active charges')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(totals.getByText('5 active charges')).toBeVisible();
+});
+
+test('an uncertain discount is counted only after it is confirmed on the review page', async ({ page }) => {
+  await page.goto('/receipts');
+  const card = page.getByRole('region', { name: 'Metro student discount' });
+  await expect(card.getByText('$0.00').first()).toBeVisible();
+  await card.getByRole('link', { name: 'Answer on Review' }).click();
+
+  await expect(page).toHaveURL(/\/review$/);
+  await page.getByRole('button', { name: /^Student discount: Is/ }).click();
+  await expect(page.getByRole('region', { name: 'Your answers' }).getByText('Yes')).toBeVisible();
+
+  await page.goto('/receipts');
+  await expect(card.locator('.tile.hero')).toContainText(dollars(truth.receipt.unnamedDiscountCents));
+});
+
 // One test per page, so each gets its own time budget and a failure names the page.
-for (const route of ['/', '/transactions', '/receipts', '/import', '/rules']) {
+for (const route of ['/', '/subscriptions', '/transactions', '/receipts', '/review', '/import', '/rules']) {
   test(`${route} has no serious accessibility violations, in light and dark themes`, async ({ page }) => {
     await page.goto(route);
     await pageReady(page);
@@ -203,7 +235,7 @@ for (const route of ['/', '/transactions', '/receipts', '/import', '/rules']) {
 
 test('the layout holds on a phone without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ['/', '/transactions', '/import']) {
+  for (const route of ['/', '/subscriptions', '/transactions', '/receipts', '/review', '/import']) {
     await page.goto(route);
     await pageReady(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

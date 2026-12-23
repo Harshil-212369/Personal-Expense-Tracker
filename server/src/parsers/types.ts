@@ -53,6 +53,19 @@ export interface ParsedReceiptItem {
   taxable: boolean;
 }
 
+/** A basket-level discount exactly as the receipt prints it. */
+export interface ParsedDiscount {
+  /** The offer title printed above it, for example "Special Bonus Offer". */
+  heading?: string;
+  label: string;
+  /** The label without a department name: the same offer reads the same in every department. */
+  wording: string;
+  ratePercent?: number;
+  baseCents?: number;
+  /** Money saved, as a positive number of cents. */
+  amountCents: number;
+}
+
 export interface ParsedReceipt {
   docType: 'receipt';
   kind: DocumentKind;
@@ -63,6 +76,8 @@ export interface ParsedReceipt {
   items: ParsedReceiptItem[];
   /** Basket-level discounts (loyalty offers), as a negative number of cents. */
   discountCents: number;
+  /** The individual lines that add up to `discountCents`. */
+  discounts: ParsedDiscount[];
   subtotalCents: number;
   taxCents: number;
   totalCents: number;

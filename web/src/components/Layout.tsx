@@ -1,12 +1,17 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { api } from '../lib/api.ts';
+import { plural } from '../lib/format.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
 
 const NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/subscriptions', label: 'Subscriptions', icon: 'repeat' },
   { to: '/transactions', label: 'Transactions', icon: 'list' },
   { to: '/receipts', label: 'Receipts', icon: 'receipt' },
+  { to: '/review', label: 'Review', icon: 'question' },
   { to: '/import', label: 'Import', icon: 'upload' },
   { to: '/rules', label: 'Categories & rules', icon: 'tag' },
 ];
@@ -25,6 +30,8 @@ function initialTheme(): Theme {
 
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const waiting = useQuery({ queryKey: ['review'], queryFn: api.review }).data?.items.length ?? 0;
+  const aiEnabled = useQuery({ queryKey: ['health'], queryFn: api.health }).data?.ai.enabled ?? false;
 
   useEffect(() => {
     document.documentElement.dataset['theme'] = theme;
@@ -53,6 +60,9 @@ export function Layout() {
             <NavLink key={item.to} to={item.to} end={item.to === '/'} title={item.label}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
+              {item.to === '/review' && waiting > 0 ? (
+                <strong className="nav-count" aria-label={`${plural(waiting, 'question')} waiting`}>{waiting}</strong>
+              ) : null}
             </NavLink>
           ))}
         </nav>
@@ -60,7 +70,11 @@ export function Layout() {
         <div className="sidebar-foot">
           <div className="privacy-note">
             <Icon name="lock" size={15} />
-            <span>Your data stays in a database on this computer.</span>
+            <span>
+              {aiEnabled
+                ? 'AI is on: some text is sent to the Claude API when you use an AI feature.'
+                : 'Everything is computed on this computer. AI is off.'}
+            </span>
           </div>
           <button
             type="button"

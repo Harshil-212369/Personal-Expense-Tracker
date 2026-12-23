@@ -4,7 +4,7 @@ import multer from 'multer';
 import type { AiGateway } from '../ai/gateway.ts';
 import type { Config } from '../config.ts';
 import {
-  CategoryCreateSchema, CategoryUpdateSchema, ImportOptionsSchema, RangeQuerySchema, RuleCreateSchema,
+  CategoryCreateSchema, CategoryUpdateSchema, ImportOptionsSchema, RangeQuerySchema, ReviewDecisionSchema, RuleCreateSchema,
   TimeseriesQuerySchema, TransactionCreateSchema, TransactionQuerySchema, TransactionUpdateSchema,
 } from '../contracts.ts';
 import type { HealthResponse } from '../contracts.ts';
@@ -17,6 +17,10 @@ import * as categories from '../services/categories.ts';
 import * as importer from '../services/importer.ts';
 import { insights } from '../services/insights.ts';
 import * as receipts from '../services/receipts.ts';
+import { answerReview, reviewQueue } from '../services/review.ts';
+import { deleteDecision } from '../services/decisions.ts';
+import { receiptBounds, studentDiscountReport } from '../services/studentDiscount.ts';
+import { subscriptionReport } from '../services/subscriptions.ts';
 import * as transactions from '../services/transactions.ts';
 import { parseId, validate } from './middleware.ts';
 
@@ -172,6 +176,21 @@ export function apiRouter({ db, config, ai, version }: RouteDeps): Router {
   router.get('/analytics/recurring', (_req, res) => {
     res.json(analytics.recurring(db));
   });
+  router.get('/analytics/subscriptions', (_req, res) => {
+    res.json(subscriptionReport(db));
+  });
+  router.get('/analytics/student-discount', (req, res) => {
+    const query = validate(RangeQuerySchema, req.query);
+    const everything = analytics.resolveScope(db, query);
+    // With no dates given, cover every receipt, including ones newer than the last statement.
+    const receipts = query.from || query.to || query.importId ? null : receiptBounds(db);
+    res.json(
+      studentDiscountReport(db, {
+        from: receipts && receipts.from < everything.from ? receipts.from : everything.from,
+        to: receipts && receipts.to > everything.to ? receipts.to : everything.to,
+      }),
+    );
+  });
   router.get('/analytics/anomalies', (req, res) => {
     res.json(analytics.anomalies(db, range(req.query)));
   });
@@ -183,6 +202,18 @@ export function apiRouter({ db, config, ai, version }: RouteDeps): Router {
   });
   router.get('/analytics/insights', async (req, res) => {
     res.json(await insights(db, ai, range(req.query), false));
+  });
+
+  // --- Review: what the app is unsure about -----------------------------------
+  router.get('/review', (_req, res) => {
+    res.json(reviewQueue(db));
+  });
+  router.post('/review/decisions', (req, res) => {
+    res.status(201).json(answerReview(db, validate(ReviewDecisionSchema, req.body)));
+  });
+  router.delete('/review/decisions/:id', (req, res) => {
+    deleteDecision(db, parseId(req.params.id, 'Decision'));
+    res.status(204).end();
   });
 
   // --- AI (opt-in; every route here returns 503 when no key is configured) ----
