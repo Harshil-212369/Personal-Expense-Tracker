@@ -82,6 +82,12 @@ jobs:
           test "$(stat -c %a .env)" = 600
           test "$(stat -c %a data)" = 700
           npm run seed:demo -w server
+      - name: The drop folder is read, and the ledger lands in the private folder
+        run: |
+          cp server/test/fixtures/synthetic/metro-receipt-student.eml data/inbox/
+          npm run ingest | tee ingest.log
+          grep -q '^imported .*reconciled' ingest.log
+          test -f data/ledgerlens.db
 
   audit:
     name: Dependency audit

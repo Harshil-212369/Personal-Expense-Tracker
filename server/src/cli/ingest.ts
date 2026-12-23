@@ -3,7 +3,7 @@
  *
  *   npm run ingest -- <file-or-folder> [more...] [--dry-run] [--ai]
  *
- * With no path it reads ./data/inbox, a git-ignored drop folder. Files are
+ * With no path it reads <repo>/data/inbox, a git-ignored drop folder. Files are
  * read where they are and never copied into the repository.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -23,8 +23,10 @@ const SUPPORTED = new Set(['.pdf', '.csv', '.eml']);
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const useAi = args.includes('--ai');
-const inputs = args.filter((a) => !a.startsWith('--'));
-if (inputs.length === 0) inputs.push(path.resolve('data/inbox'));
+// npm runs this inside server/, so relative paths are taken from where the command was typed.
+const typedIn = process.env['INIT_CWD'] ?? process.cwd();
+const inputs = args.filter((a) => !a.startsWith('--')).map((a) => path.resolve(typedIn, a));
+if (inputs.length === 0) inputs.push(path.resolve(import.meta.dirname, '../../../data/inbox'));
 
 function collect(target: string): string[] {
   if (!existsSync(target)) {
